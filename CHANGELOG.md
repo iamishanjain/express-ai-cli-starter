@@ -4,6 +4,10 @@ All notable changes are documented here. The format is based on [Keep a Changelo
 
 ## [Unreleased]
 
+### Added
+
+- FreeAI as an opt-in provider for project schema suggestions. The first-run wizard now uses the selected provider immediately.
+
 ## [0.2.0]
 
 First public release as **ExpressForge** (previously `express-ai-cli`).

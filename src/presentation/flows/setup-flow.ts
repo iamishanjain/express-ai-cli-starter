@@ -21,7 +21,7 @@ export function validateApiKeyInput(value: string): true | string {
 }
 
 /** The first-run question. Returns true when AI ends up configured. */
-export async function runFirstRunSetup(ctx: CliContext): Promise<boolean> {
+export async function runFirstRunSetup(ctx: CliContext, providerId?: string): Promise<boolean> {
   ctx.ui.heading("First-time setup");
   ctx.ui.info("ExpressForge can use an AI provider to propose a database schema for your project.");
   const enable = await ctx.prompter.confirm({ message: "Enable AI-powered project analysis?", default: true });
@@ -30,7 +30,7 @@ export async function runFirstRunSetup(ctx: CliContext): Promise<boolean> {
     ctx.ui.info("Continuing without AI. Run `expressforge config set` any time to enable it.\n");
     return false;
   }
-  return configureProvider(ctx, {});
+  return configureProvider(ctx, { providerId });
 }
 
 /**

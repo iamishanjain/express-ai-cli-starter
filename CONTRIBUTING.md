@@ -36,7 +36,7 @@ To try your build as a real command: `npm run build && npm link`, then run `expr
 src/
   domain/          pure rules: ProjectSpec schema, AIProvider contract
   application/     use cases and ports (interfaces); no SDKs, no fs
-  infrastructure/  adapters: Gemini, keychain, config files, templates, npm
+  infrastructure/  adapters: Gemini, FreeAI, keychain, config files, templates, npm
   presentation/    commands, prompts, terminal output
   shared/          errors, logger, redaction, constants
   composition.ts   the one place where implementations are wired together

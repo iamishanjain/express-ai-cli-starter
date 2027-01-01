@@ -12,6 +12,7 @@ import { JsonConfigRepository } from "./infrastructure/config/json-config-reposi
 import { getConfigDir } from "./infrastructure/config/config-paths.js";
 import { FileCredentialStore } from "./infrastructure/credentials/file-credential-store.js";
 import { KeyringCredentialStore } from "./infrastructure/credentials/keyring-credential-store.js";
+import { freeaiDefinition } from "./infrastructure/providers/freeai/freeai-provider.js";
 import { geminiDefinition } from "./infrastructure/providers/gemini/gemini-provider.js";
 import { NpmInstaller } from "./infrastructure/system/npm-installer.js";
 import { FileSystemTemplateSource } from "./infrastructure/templates/template-source.js";
@@ -45,7 +46,7 @@ export function buildContext(options: BuildOptions): CliContext {
   const fileStore = new FileCredentialStore(configDir);
 
   const registry = new ProviderRegistry();
-  for (const provider of options.providers ?? [geminiDefinition]) registry.register(provider);
+  for (const provider of options.providers ?? [geminiDefinition, freeaiDefinition]) registry.register(provider);
 
   const config = new ConfigService(options.configRepository ?? new JsonConfigRepository(configDir));
   const credentials = new CredentialService(
