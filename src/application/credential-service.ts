@@ -1,6 +1,6 @@
 import { ExpressForgeError, isExpressForgeError } from "../shared/errors.js";
 import { registerSecret } from "../shared/redact.js";
-import type { CredentialBackend } from "./config.js";
+import { credentialBackendFor, type CredentialBackend } from "./config.js";
 import type { ConfigService } from "./config-service.js";
 import type { CredentialStore } from "./ports.js";
 import type { ProviderRegistry } from "./provider-registry.js";
@@ -61,7 +61,7 @@ export class CredentialService {
   /** Stores a key and returns the backend that was used. */
   async save(providerId: string, apiKey: string, backend?: CredentialBackend): Promise<CredentialBackend> {
     registerSecret(apiKey);
-    const target = backend ?? (await this.config.get()).credentialBackend;
+    const target = backend ?? credentialBackendFor(await this.config.get(), providerId);
     await this.store(target).set(providerId, apiKey);
     return target;
   }
@@ -87,7 +87,7 @@ export class CredentialService {
       registerSecret(fromEnv);
       return { apiKey: fromEnv, source: "env" };
     }
-    const backend = (await this.config.get()).credentialBackend;
+    const backend = credentialBackendFor(await this.config.get(), providerId);
     const stored = await this.store(backend).get(providerId);
     if (!stored) return undefined;
     registerSecret(stored);

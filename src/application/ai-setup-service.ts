@@ -34,8 +34,7 @@ export class AiSetupService {
   /** Stores a verified key and enables AI. Returns the backend that holds the key. */
   async persist(request: PersistRequest): Promise<CredentialBackend> {
     const backend = await this.credentials.save(request.providerId, request.apiKey, request.backend);
-    await this.config.update({ aiEnabled: true, defaultProvider: request.providerId, credentialBackend: backend });
-    if (request.model) await this.config.setProviderModel(request.providerId, request.model);
+    await this.config.enableProvider(request.providerId, backend, request.model);
     return backend;
   }
 
@@ -60,7 +59,8 @@ export class AiSetupService {
     try {
       models = await provider.listModels(signal ? { signal } : undefined);
     } catch (error) {
-      if (isExpressForgeError(error) && error.code === "INVALID_API_KEY") throw error;
+      if (isExpressForgeError(error) && (error.code === "INVALID_API_KEY" || error.code === "ACCESS_DENIED"))
+        throw error;
       return { checked: false };
     }
     if (!models.some((candidate) => candidate.id === model)) {

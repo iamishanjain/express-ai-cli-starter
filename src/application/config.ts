@@ -11,11 +11,26 @@ export const AppConfigSchema = z.object({
   /** undefined means the first-run question has not been answered yet. */
   aiEnabled: z.boolean().optional(),
   defaultProvider: z.string().min(1).optional(),
+  /** Legacy Gemini setting retained for existing installations. */
   credentialBackend: z.enum(CREDENTIAL_BACKENDS).default("keyring"),
-  providers: z.record(z.string(), z.object({ model: z.string().min(1).optional() })).default({})
+  providers: z
+    .record(
+      z.string(),
+      z.object({
+        model: z.string().min(1).optional(),
+        credentialBackend: z.enum(CREDENTIAL_BACKENDS).optional()
+      })
+    )
+    .default({})
 });
 
 export type AppConfig = z.output<typeof AppConfigSchema>;
+
+export function credentialBackendFor(config: AppConfig, providerId: string): CredentialBackend {
+  return (
+    config.providers[providerId]?.credentialBackend ?? (providerId === "gemini" ? config.credentialBackend : "keyring")
+  );
+}
 
 export function defaultConfig(): AppConfig {
   return { configVersion: CURRENT_CONFIG_VERSION, credentialBackend: "keyring", providers: {} };

@@ -10,6 +10,7 @@ import {
   validateProjectName
 } from "../../application/project.js";
 import type { ProjectSpec } from "../../domain/project-spec.js";
+import { PROVIDER_ENV } from "../../shared/constants.js";
 import { ExpressForgeError, isExpressForgeError } from "../../shared/errors.js";
 import type { CliContext } from "../context.js";
 import { formatError } from "../ui/format-error.js";
@@ -42,15 +43,17 @@ export async function runCreate(ctx: CliContext, flags: CreateFlags): Promise<vo
   validateChoiceFlag("database", flags.database, databases);
   validateAiFlags(flags, interactive);
 
-  const settings = await ctx.settings.resolve({ provider: flags.provider, model: flags.model });
-  const providerName = ctx.registry.get(settings.providerId).metadata.displayName;
+  let settings = await ctx.settings.resolve(flags);
 
   let aiAvailable = await hasCredentials(ctx, settings.providerId, settings.aiEnabled === true);
   if (flags.ai !== false && !aiAvailable && interactive) {
     if (flags.ai === true) {
       aiAvailable = await configureProvider(ctx, { providerId: settings.providerId, model: flags.model });
     } else if (settings.aiEnabled === undefined) {
-      aiAvailable = await runFirstRunSetup(ctx);
+      const requested = flags.provider ?? (ctx.env[PROVIDER_ENV]?.trim() || undefined);
+      const selected = await runFirstRunSetup(ctx, requested);
+      aiAvailable = selected !== undefined;
+      if (selected) settings = await ctx.settings.resolve({ ...flags, provider: selected });
     }
   }
   if (flags.ai === true && !aiAvailable) {
@@ -63,6 +66,7 @@ export async function runCreate(ctx: CliContext, flags: CreateFlags): Promise<vo
   const language = await pickChoice(ctx, interactive, flags, "language", "Choose project language:", languages);
   const database = await pickChoice(ctx, interactive, flags, "database", "Choose database:", databases);
 
+  const providerName = ctx.registry.get(settings.providerId).metadata.displayName;
   const useAi = await decideUseAi(ctx, flags, interactive, aiAvailable, providerName);
 
   const projectPath = resolveProjectPath(ctx.cwd, projectName);

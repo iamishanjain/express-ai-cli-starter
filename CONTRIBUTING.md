@@ -36,7 +36,7 @@ To try your build as a real command: `npm run build && npm link`, then run `expr
 src/
   domain/          pure rules: ProjectSpec schema, AIProvider contract
   application/     use cases and ports (interfaces); no SDKs, no fs
-  infrastructure/  adapters: Gemini, keychain, config files, templates, npm
+  infrastructure/  adapters: Gemini, FreeAI, keychain, config files, templates, npm
   presentation/    commands, prompts, terminal output
   shared/          errors, logger, redaction, constants
   composition.ts   the one place where implementations are wired together
@@ -68,7 +68,7 @@ Core code must never contain `if (provider === "x")`. Everything provider-specif
    - `validateCredentials()` makes the cheapest possible request and throws a typed error if the key is bad.
    - `proposeProjectSpec()` returns data that passes `parseProjectSpec` (call it yourself on the parsed response).
    - `listModels()` is optional.
-3. **Map errors to `ExpressForgeError` codes** (`INVALID_API_KEY`, `RATE_LIMITED`, `NETWORK_TIMEOUT`, `PROVIDER_UNAVAILABLE`, `UNSUPPORTED_MODEL`, ...). **Never forward the SDK's raw message**: it can echo request details. See `mapGeminiError` for the pattern. Honour `timeoutMs` and the `AbortSignal`.
+3. **Map errors to `ExpressForgeError` codes** (`INVALID_API_KEY`, `ACCESS_DENIED`, `RATE_LIMITED`, `NETWORK_TIMEOUT`, `PROVIDER_UNAVAILABLE`, `UNSUPPORTED_MODEL`, ...). **Never forward the SDK's raw message**: it can echo request details. See `mapGeminiError` for the pattern. Honour `timeoutMs` and the `AbortSignal`.
 4. **Register it** in `src/composition.ts` by adding it to the default provider list.
 5. **Keep the SDK contained.** Import the SDK only inside your provider folder. Add it to the restricted imports in `eslint.config.js`, as is done for `@google/genai`.
 6. **Test it** like `tests/unit/gemini-provider.test.ts`: inject a fake client, cover success, empty/invalid responses, each error mapping, timeout, and that no error contains the key. The registry and CLI tests need no changes.

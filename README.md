@@ -33,7 +33,7 @@ npx expressforge
 
 - Node.js 20 or newer
 - npm
-- A [Google Gemini API key](https://aistudio.google.com/apikey), only if you want AI schema suggestions
+- A [Google Gemini API key](https://aistudio.google.com/apikey) or [FreeAI token](https://www.freeai.com/docs), only if you want AI schema suggestions
 
 ## Installation
 
@@ -55,6 +55,7 @@ The first time you run `expressforge` in a terminal, it asks whether you want AI
 ```text
 First-time setup
 ? Enable AI-powered project analysis? Yes
+? Choose an AI provider: Google Gemini
 Provider: Google Gemini
 Create a key at https://aistudio.google.com/apikey
 
@@ -66,7 +67,7 @@ Create a key at https://aistudio.google.com/apikey
 - The key is entered in a **masked** prompt and is verified with a minimal request to the provider before it is saved.
 - If verification fails you see a clear message and can retry.
 - If you decline, ExpressForge carries on without AI and does not ask again. Run `expressforge config set` whenever you change your mind.
-- If you already have `GEMINI_API_KEY` set in your environment, no setup is needed.
+- If you select a provider with an existing environment key during first-run setup, ExpressForge uses it for that project without prompting for or saving a key. Use `config set` to explicitly replace a stored key.
 
 ### Where is my key stored?
 
@@ -77,6 +78,8 @@ Create a key at https://aistudio.google.com/apikey
 | Linux    | Secret Service (GNOME Keyring, KWallet, ...) |
 
 If no credential store is available (for example a headless Linux box), ExpressForge **does not silently downgrade**. It tells you, and offers a plaintext fallback only if you explicitly agree (or pass `--insecure-file-storage`). That file is `credentials.json` in the config directory, with mode `0600` in a `0700` directory. It is **not encrypted**. Prefer an environment variable on such machines.
+
+The storage choice applies only to the selected provider. For example, saving a FreeAI token in a file leaves an existing Gemini key in the OS credential store. Run `expressforge config get backend` to see the active provider’s storage setting.
 
 ### Configuration directory
 
@@ -107,7 +110,7 @@ Settings are resolved in a fixed order, highest first:
 3. Stored configuration (`config.json` and the credential store it points to)
 4. Built-in defaults (`gemini`, `gemini-2.5-flash`)
 
-The API key follows the same idea: `GEMINI_API_KEY` wins over a stored key. ExpressForge never reads a `.env` file from your current directory.
+The selected provider's environment variable (`GEMINI_API_KEY` or `FREEAI_API_KEY`) wins over its stored key. ExpressForge never reads a `.env` file from your current directory.
 
 ## Usage
 
@@ -180,7 +183,15 @@ The database choice adds the driver and `.env.example` entries. Connection code 
 4. You see the proposal and approve or reject it. Rejecting writes nothing.
 5. The approved proposal is saved as `src/generated/schema.json`. It is data, not code, and nothing in it is executed.
 
-Currently **Google Gemini** is the only implemented provider. The architecture is ready for more (see [Roadmap](#roadmap)).
+Google Gemini remains the default. To try FreeAI for one project, set `FREEAI_API_KEY` in your environment and run:
+
+```sh
+expressforge create --provider freeai --ai
+```
+
+To make FreeAI your default, run `expressforge config set --provider freeai` in a terminal. ExpressForge checks the token against the [model list](https://www.freeai.com/docs). The default `auto/coding:free` route can select a different model for each request. ExpressForge asks for JSON in the prompt and validates the proposed schema even when the selected model lacks a dedicated JSON mode.
+
+FreeAI forwards your project description and database choice to a model provider. [Some providers may train on this input](https://www.freeai.com/privacy). Keep confidential details out of the description.
 
 ## Generated project structure
 
@@ -213,9 +224,9 @@ flowchart LR
   U[User / CI] --> P[Presentation: Commander, prompts, UI]
   P --> A[Application: use cases + ports]
   A --> D[Domain: ProjectSpec, rules, AIProvider contract]
-  I[Infrastructure: Gemini adapter, keyring, config, templates, fs, npm] -. implements ports .-> A
+  I[Infrastructure: AI adapters, keyring, config, templates, fs, npm] -. implements ports .-> A
   I --> D
-  I --> G[(Gemini API)]
+  I --> G[(Gemini or FreeAI API)]
   I --> K[(OS keychain)]
 ```
 

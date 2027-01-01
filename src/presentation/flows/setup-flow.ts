@@ -20,17 +20,32 @@ export function validateApiKeyInput(value: string): true | string {
   return true;
 }
 
-/** The first-run question. Returns true when AI ends up configured. */
-export async function runFirstRunSetup(ctx: CliContext): Promise<boolean> {
+/** Return the provider selected for this project, even if no settings were saved. */
+export async function runFirstRunSetup(ctx: CliContext, providerId?: string): Promise<string | undefined> {
   ctx.ui.heading("First-time setup");
   ctx.ui.info("ExpressForge can use an AI provider to propose a database schema for your project.");
   const enable = await ctx.prompter.confirm({ message: "Enable AI-powered project analysis?", default: true });
   if (!enable) {
     await ctx.setup.decline();
     ctx.ui.info("Continuing without AI. Run `expressforge config set` any time to enable it.\n");
-    return false;
+    return undefined;
   }
-  return configureProvider(ctx, {});
+  const selected = providerId ?? (await pickProvider(ctx));
+  // The initial check was for the default provider, which can differ from this choice.
+  if ((await ctx.credentials.inspect(selected)).source !== "none") {
+    ctx.ui.info(ctx.registry.get(selected).metadata.credentialHint);
+    return selected;
+  }
+  return (await configureProvider(ctx, { providerId: selected })) ? selected : undefined;
+}
+
+async function pickProvider(ctx: CliContext): Promise<string> {
+  const definitions = ctx.registry.list();
+  if (definitions.length === 1) return definitions[0]!.metadata.id;
+  return ctx.prompter.select({
+    message: "Choose an AI provider:",
+    choices: definitions.map(({ metadata }) => ({ name: metadata.displayName, value: metadata.id }))
+  });
 }
 
 /**
@@ -39,18 +54,7 @@ export async function runFirstRunSetup(ctx: CliContext): Promise<boolean> {
  * Returns false when the user gives up or declines to store the key.
  */
 export async function configureProvider(ctx: CliContext, options: ConfigureOptions): Promise<boolean> {
-  const definitions = ctx.registry.list();
-  const providerId =
-    options.providerId ??
-    (definitions.length === 1
-      ? (definitions[0]?.metadata.id as string)
-      : await ctx.prompter.select({
-          message: "Choose an AI provider:",
-          choices: definitions.map((definition) => ({
-            name: definition.metadata.displayName,
-            value: definition.metadata.id
-          }))
-        }));
+  const providerId = options.providerId ?? (await pickProvider(ctx));
   const { metadata } = ctx.registry.get(providerId);
 
   ctx.ui.info(`Provider: ${metadata.displayName}`);
