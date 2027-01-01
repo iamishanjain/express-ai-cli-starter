@@ -5,6 +5,7 @@ const secrets = new Set<string>();
 
 const PATTERNS: RegExp[] = [
   /AIza[0-9A-Za-z_-]{30,}/g,
+  /\bfai_[A-Za-z0-9._~+/=-]{8,}/g,
   /\bBearer\s+[A-Za-z0-9._~+/=-]{8,}/gi,
   /([?&](?:key|api_key|apikey|token)=)[^&\s"']+/gi
 ];

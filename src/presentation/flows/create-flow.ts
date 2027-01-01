@@ -50,10 +50,10 @@ export async function runCreate(ctx: CliContext, flags: CreateFlags): Promise<vo
     if (flags.ai === true) {
       aiAvailable = await configureProvider(ctx, { providerId: settings.providerId, model: flags.model });
     } else if (settings.aiEnabled === undefined) {
-      const selected = flags.provider ?? (ctx.env[PROVIDER_ENV]?.trim() || undefined);
-      aiAvailable = await runFirstRunSetup(ctx, selected);
-      // The provider picker can change both the default provider and its model.
-      if (aiAvailable) settings = await ctx.settings.resolve(flags);
+      const requested = flags.provider ?? (ctx.env[PROVIDER_ENV]?.trim() || undefined);
+      const selected = await runFirstRunSetup(ctx, requested);
+      aiAvailable = selected !== undefined;
+      if (selected) settings = await ctx.settings.resolve({ ...flags, provider: selected });
     }
   }
   if (flags.ai === true && !aiAvailable) {

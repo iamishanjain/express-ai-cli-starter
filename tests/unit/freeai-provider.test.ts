@@ -44,8 +44,77 @@ it("uses the provider picked at first setup for the same project", async () => {
     expect(post?.method).toBe("POST");
     expect(post?.body).not.toContain(key);
     const request = JSON.parse(String(post?.body));
-    expect(request).toMatchObject({ model, response_format: { type: "json_object" } });
+    expect(request.model).toBe(model);
+    expect(request).not.toHaveProperty("response_format");
     expect(JSON.parse(request.messages[1].content)).toEqual(input);
+  } finally {
+    env.cleanup();
+  }
+});
+
+it("uses an existing environment key after first-run selection without saving it", async () => {
+  const send = vi.fn<typeof fetch>().mockResolvedValue(completion(JSON.stringify(VALID_SPEC)));
+  vi.stubGlobal("fetch", send);
+  const env = createTestEnvironment({
+    providers,
+    env: { FREEAI_API_KEY: key },
+    answers: [true, "freeai", "books", input.description, "typescript", input.database, true, false]
+  });
+  try {
+    expect(await runCli([], env.ctx)).toBe(0);
+    expect(env.prompter.asked.join(" ")).not.toContain("API key:");
+    expect(env.keyring.entries.size).toBe(0);
+    expect(await env.ctx.config.exists()).toBe(false);
+    expect(send).toHaveBeenCalledOnce();
+    const [url, options] = send.mock.calls[0]!;
+    expect(url).toBe("https://www.freeai.com/api/v1/chat/completions");
+    expect(new Headers(options?.headers).get("authorization")).toBe("Bearer " + key);
+  } finally {
+    env.cleanup();
+  }
+});
+
+it("still accepts explicit key replacement through config set when an environment key exists", async () => {
+  const send = vi.fn<typeof fetch>().mockResolvedValue(Response.json({ data: [{ id: model }] }));
+  vi.stubGlobal("fetch", send);
+  const env = createTestEnvironment({ providers, env: { FREEAI_API_KEY: key }, answers: ["replacement-key"] });
+  try {
+    expect(await runCli(["config", "set", "--provider", "freeai"], env.ctx)).toBe(0);
+    expect(env.keyring.entries.get("freeai")).toBe("replacement-key");
+    expect((await env.ctx.credentials.resolve("freeai")).apiKey).toBe(key);
+  } finally {
+    env.cleanup();
+  }
+});
+
+it("keeps file storage specific to the provider that opted in", async () => {
+  const env = createTestEnvironment({ providers });
+  try {
+    const { setup, credentials, config } = env.ctx;
+    await setup.persist({ providerId: "gemini", apiKey: "initial-gemini-key" });
+    await setup.persist({ providerId: "freeai", apiKey: key, backend: "file", model });
+    expect(await credentials.resolve("gemini")).toEqual({ source: "keyring", apiKey: "initial-gemini-key" });
+    expect(await setup.persist({ providerId: "gemini", apiKey: "replacement-key" })).toBe("keyring");
+    expect(env.keyring.entries.get("gemini")).toBe("replacement-key");
+    expect(await credentials.resolve("freeai")).toEqual({ source: "file", apiKey: key });
+    await config.update({ defaultProvider: "freeai" });
+    expect(await runCli(["config", "get", "backend"], env.ctx)).toBe(0);
+    expect(env.ui.all).toContain("file");
+    expect((await config.get()).providers.freeai?.model).toBe(model);
+  } finally {
+    env.cleanup();
+  }
+});
+
+it("keeps legacy Gemini file keys readable without applying that choice to FreeAI", async () => {
+  const env = createTestEnvironment({ providers });
+  try {
+    const { setup, credentials, config } = env.ctx;
+    await credentials.save("gemini", "legacy-gemini-key", "file");
+    await config.update({ credentialBackend: "file", defaultProvider: "gemini" });
+    expect(await setup.persist({ providerId: "freeai", apiKey: key })).toBe("keyring");
+    expect(env.keyring.entries.get("freeai")).toBe(key);
+    expect(await credentials.resolve("gemini")).toEqual({ source: "file", apiKey: "legacy-gemini-key" });
   } finally {
     env.cleanup();
   }
@@ -100,18 +169,59 @@ it("rejects credential-bearing model IDs and descriptions", async () => {
   expect(send).toHaveBeenCalledOnce();
 });
 
+it("blocks another FreeAI token in a description or a returned schema", async () => {
+  const other = "fai_" + "unregistered-token";
+  const send = vi
+    .fn<typeof fetch>()
+    .mockResolvedValue(completion(JSON.stringify({ ...VALID_SPEC, projectSummary: other })));
+  const provider = new FreeAIProvider(context, send);
+  await expect(provider.proposeProjectSpec({ ...input, description: "Avoid " + other })).rejects.toMatchObject({
+    code: "INVALID_INPUT"
+  });
+  expect(send).not.toHaveBeenCalled();
+  await expect(provider.proposeProjectSpec(input)).rejects.toMatchObject({ code: "INVALID_AI_RESPONSE" });
+});
+
+it("allows a model override without requiring JSON mode and still checks the reply", async () => {
+  const send = vi.fn<typeof fetch>().mockResolvedValue(completion("{}"));
+  const provider = new FreeAIProvider({ ...context, model: "custom" }, send);
+  await expect(provider.proposeProjectSpec(input)).rejects.toMatchObject({ code: "INVALID_AI_RESPONSE" });
+  expect(JSON.parse(String(send.mock.calls[0]?.[1]?.body))).not.toHaveProperty("response_format");
+});
+
 it.each([
   [401, "INVALID_API_KEY"],
-  [403, "INVALID_API_KEY"],
+  [403, "ACCESS_DENIED"],
   [404, "UNSUPPORTED_MODEL"],
   [429, "RATE_LIMITED"],
   [503, "PROVIDER_UNAVAILABLE"]
 ] as const)("maps HTTP %i without forwarding errors", async (status, code) => {
-  const provider = new FreeAIProvider(context, async () => new Response(key, { status }));
+  const response = new Response(key, { status });
+  const cancel = vi.spyOn(response.body!, "cancel");
+  const provider = new FreeAIProvider(context, async () => response);
   await expect(provider.proposeProjectSpec(input)).rejects.toMatchObject({
     code,
     message: expect.not.stringContaining(key)
   });
+  expect(cancel).toHaveBeenCalledOnce();
+});
+
+it("reports access denial without prompting for another token or saving an unchecked model", async () => {
+  const send = vi.fn<typeof fetch>().mockImplementation(async () => new Response(key, { status: 403 }));
+  vi.stubGlobal("fetch", send);
+  const env = createTestEnvironment({ providers, answers: [key] });
+  try {
+    expect(await runCli(["config", "set", "--provider", "freeai"], env.ctx)).toBe(3);
+    expect(env.prompter.asked).toHaveLength(1);
+    expect(env.ui.all).toContain("ACCESS_DENIED");
+    expect(env.ui.all).not.toContain(key);
+    expect(env.keyring.entries.size).toBe(0);
+    await expect(env.ctx.setup.checkModel("freeai", model, { apiKey: key })).rejects.toMatchObject({
+      code: "ACCESS_DENIED"
+    });
+  } finally {
+    env.cleanup();
+  }
 });
 
 it("distinguishes cancellation, timeout and transport failures without disclosing keys", async () => {

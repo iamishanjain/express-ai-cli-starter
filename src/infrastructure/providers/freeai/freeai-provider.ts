@@ -61,7 +61,6 @@ export class FreeAIProvider implements AIProvider {
   async proposeProjectSpec(input: ProjectAnalysisInput, options?: RequestOptions) {
     const body = JSON.stringify({
       model: this.context.model,
-      response_format: { type: "json_object" },
       messages: [
         { role: "system", content: instructions },
         { role: "user", content: JSON.stringify({ database: input.database, description: input.description }) }
@@ -99,6 +98,8 @@ export class FreeAIProvider implements AIProvider {
         body
       });
       if (response.ok) return await response.json();
+      // The upstream body can contain request details. Release it without reading it.
+      await response.body?.cancel().catch(() => undefined);
     } catch (error) {
       if (options?.signal?.aborted) throw new ExpressForgeError("CANCELLED", "The request was cancelled.");
       if (timeout.aborted || (error instanceof Error && error.name === "TimeoutError")) {
@@ -107,8 +108,9 @@ export class FreeAIProvider implements AIProvider {
       if (error instanceof SyntaxError) throw invalidReply();
       throw new ExpressForgeError("PROVIDER_UNAVAILABLE", "Could not reach FreeAI.");
     }
-    if ([401, 403].includes(response.status))
-      throw new ExpressForgeError("INVALID_API_KEY", "Check your FreeAI token.");
+    if (response.status === 401) throw new ExpressForgeError("INVALID_API_KEY", "Check your FreeAI token.");
+    if (response.status === 403)
+      throw new ExpressForgeError("ACCESS_DENIED", "FreeAI denied access. Check your token permissions.");
     if (response.status === 429) throw new ExpressForgeError("RATE_LIMITED", "FreeAI rate limit reached.");
     if (body && response.status === 404) throw new ExpressForgeError("UNSUPPORTED_MODEL", "FreeAI model unavailable.");
     throw new ExpressForgeError("PROVIDER_UNAVAILABLE", "FreeAI could not complete the request.");

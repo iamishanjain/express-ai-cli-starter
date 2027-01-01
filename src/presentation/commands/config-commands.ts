@@ -1,3 +1,4 @@
+import { credentialBackendFor } from "../../application/config.js";
 import type { CredentialSource } from "../../application/credential-service.js";
 import { ExpressForgeError, isExpressForgeError } from "../../shared/errors.js";
 import type { CliContext } from "../context.js";
@@ -30,7 +31,7 @@ async function readStatus(ctx: CliContext): Promise<ConfigStatus> {
     aiEnabled: stored.aiEnabled ?? null,
     provider: settings.providerId,
     model: settings.model,
-    credentialBackend: stored.credentialBackend,
+    credentialBackend: credentialBackendFor(stored, settings.providerId),
     apiKey: inspection.source
   };
 }

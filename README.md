@@ -67,7 +67,7 @@ Create a key at https://aistudio.google.com/apikey
 - The key is entered in a **masked** prompt and is verified with a minimal request to the provider before it is saved.
 - If verification fails you see a clear message and can retry.
 - If you decline, ExpressForge carries on without AI and does not ask again. Run `expressforge config set` whenever you change your mind.
-- If your selected provider's key is already in the environment, no setup is needed.
+- If you select a provider with an existing environment key during first-run setup, ExpressForge uses it for that project without prompting for or saving a key. Use `config set` to explicitly replace a stored key.
 
 ### Where is my key stored?
 
@@ -78,6 +78,8 @@ Create a key at https://aistudio.google.com/apikey
 | Linux    | Secret Service (GNOME Keyring, KWallet, ...) |
 
 If no credential store is available (for example a headless Linux box), ExpressForge **does not silently downgrade**. It tells you, and offers a plaintext fallback only if you explicitly agree (or pass `--insecure-file-storage`). That file is `credentials.json` in the config directory, with mode `0600` in a `0700` directory. It is **not encrypted**. Prefer an environment variable on such machines.
+
+The storage choice applies only to the selected provider. For example, saving a FreeAI token in a file leaves an existing Gemini key in the OS credential store. Run `expressforge config get backend` to see the active provider’s storage setting.
 
 ### Configuration directory
 
@@ -187,7 +189,7 @@ Google Gemini remains the default. To try FreeAI for one project, set `FREEAI_AP
 expressforge create --provider freeai --ai
 ```
 
-To make FreeAI your default, run `expressforge config set --provider freeai` in a terminal. ExpressForge checks the token against the [model list](https://www.freeai.com/docs). The default `auto/coding:free` route can select a different model for each request. Support for JSON output varies by model. ExpressForge rejects invalid proposals.
+To make FreeAI your default, run `expressforge config set --provider freeai` in a terminal. ExpressForge checks the token against the [model list](https://www.freeai.com/docs). The default `auto/coding:free` route can select a different model for each request. ExpressForge asks for JSON in the prompt and validates the proposed schema even when the selected model lacks a dedicated JSON mode.
 
 FreeAI forwards your project description and database choice to a model provider. [Some providers may train on this input](https://www.freeai.com/privacy). Keep confidential details out of the description.
 
